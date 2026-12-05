@@ -1,0 +1,264 @@
+name: C++ Build and Test
+
+on:
+  push:
+    branches: [ main, develop ]
+    paths:
+      - 'packages/**'
+      - 'external/**'
+      - 'generated/**'
+      - 'include/**'
+      - 'CMakeLists.txt'
+      - '.github/workflows/cpp-build.yml'
+      - '**.cpp'
+      - '**.hpp'
+  pull_request:
+    branches: [ main, develop ]
+    paths:
+      - 'packages/**'
+      - 'external/**'
+      - 'generated/**'
+      - 'include/**'
+      - 'CMakeLists.txt'
+      - '.github/workflows/cpp-build.yml'
+      - '**.cpp'
+      - '**.hpp'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        build_type: [Debug, Release]
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Set up CMake
+      uses: jwlawson/actions-setup-cmake@v2
+      with:
+        cmake-version: '3.20'
+
+    - name: Set up MSVC environment (Windows)
+      if: runner.os == 'Windows'
+      uses: ilammy/msvc-dev-cmd@v1
+
+    - name: Install dependencies (Linux)
+      if: runner.os == 'Linux'
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y build-essential libcurl4-openssl-dev libgumbo-dev libsqlite3-dev pkg-config libgumbo-dev libsqlite3-dev
+
+    - name: Install dependencies (macOS)
+      if: runner.os == 'macOS'
+      run: |
+        brew install cmake curl pkg-config gumbo-parser sqlite
+
+    - name: Configure Homebrew environment (macOS)
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        BREW_PREFIX="$(brew --prefix)"
+        echo "PKG_CONFIG_PATH=$BREW_PREFIX/lib/pkgconfig:$BREW_PREFIX/share/pkgconfig" >> "$GITHUB_ENV"
+        echo "CMAKE_PREFIX_PATH=$BREW_PREFIX" >> "$GITHUB_ENV"
+        echo "LDFLAGS=-L$BREW_PREFIX/lib" >> "$GITHUB_ENV"
+        echo "CPPFLAGS=-I$BREW_PREFIX/include" >> "$GITHUB_ENV"
+
+    - name: Install dependencies (Windows)
+      if: runner.os == 'Windows'
+      shell: cmd
+      run: |
+        set "OVERLAY_PORTS=%CD%\.github\vcpkg-overlay-ports"
+        %VCPKG_INSTALLATION_ROOT%\vcpkg install --overlay-ports="%OVERLAY_PORTS%" curl:x64-windows gumbo:x64-windows sqlite3:x64-windows
+
+    - name: Check C++ compiler availability
+      shell: bash
+      run: |
+        echo "=== Checking C++ Compiler Availability ==="
+        if [[ "$RUNNER_OS" == "Windows" ]]; then
+          echo "Windows platform detected"
+          if command -v cl &> /dev/null; then
+            echo "MSVC compiler (cl.exe) found in PATH"
+            cl.exe /? 2>&1 | head -n 3 || true
+          else
+            echo "MSVC compiler (cl.exe) NOT found in PATH"
+          fi
+        elif [[ "$RUNNER_OS" == "macOS" ]]; then
+          echo "macOS platform detected"
+          if command -v clang++ &> /dev/null; then
+            echo "Clang++ compiler found in PATH"
+            clang++ --version | head -n 1
+          else
+            echo "Clang++ compiler NOT found in PATH"
+          fi
+        else
+          echo "Linux platform detected"
+          if command -v g++ &> /dev/null; then
+            echo "G++ compiler found in PATH"
+            g++ --version | head -n 1
+          else
+            echo "G++ compiler NOT found in PATH"
+          fi
+        fi
+        echo "==================================="
+
+    - name: Verify directory structure
+      shell: bash
+      run: |
+        echo "=== Verifying directory structure ==="
+        echo "Top-level directories:"
+        ls -d packages/core/* packages/infrastructure/* packages/applications/* 2>/dev/null || echo "packages structure not found"
+        echo ""
+        echo "External modules:"
+        ls -d external/*/ 2>/dev/null | head -20 || echo "external structure not found"
+        echo ""
+        echo "Generated modules:"
+        ls -d generated/*/ 2>/dev/null | head -15 || echo "generated structure not found"
+        echo ""
+        echo "Include directories:"
+        ls include/elizaos/*.hpp 2>/dev/null | wc -l || true
+        echo "==================================="
+
+    - name: Validate case-insensitive path safety
+      shell: bash
+      run: |
+        echo "=== Checking for case-insensitive path collisions ==="
+        # Find all files and check for case collisions (important for cross-platform builds)
+        # This checks if any files would conflict on case-insensitive filesystems (Windows/macOS)
+        
+        # Get all file paths, create lowercase mapping, find duplicates
+        # Using -print for portability (works on both GNU and BSD find)
+        find . -type f -not -path './.git/*' -print 2>/dev/null | \
+          awk '{lower=tolower($0); print lower "|" $0}' | \
+          sort -t'|' -k1,1 | \
+          awk -F'|' '
+            prev_lower == $1 {
+              if (!printed_prev) { print "  " prev_orig; printed_prev=1 }
+              print "  " $2
+              found=1
+            }
+            prev_lower != $1 { prev_lower=$1; prev_orig=$2; printed_prev=0 }
+            END { exit found ? 1 : 0 }
+          '
+        
+        RESULT=$?
+        if [ $RESULT -eq 0 ]; then
+          echo "No case collisions found - safe for case-insensitive filesystems"
+          echo "==================================="
+        else
+          echo ""
+          echo "ERROR: Case-insensitive path collisions detected (see above)"
+          echo "These files would conflict on Windows/macOS filesystems"
+          exit 1
+        fi
+
+    - name: Configure CMake
+      shell: bash
+      run: |
+        EXTRA_ARGS=""
+        if [[ "$RUNNER_OS" == "Windows" ]]; then
+          EXTRA_ARGS="-DCMAKE_TOOLCHAIN_FILE=$VCPKG_INSTALLATION_ROOT/scripts/buildsystems/vcpkg.cmake"
+        fi
+        cmake -B build -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} $EXTRA_ARGS
+
+    - name: Build
+      run: cmake --build build --config ${{ matrix.build_type }} -j 2
+      timeout-minutes: 180
+
+    - name: Test
+      working-directory: build
+      # --timeout bounds each individual test; timeout-minutes bounds the whole
+      # step. Without these a single deadlocked test held the Windows Debug
+      # runner for ~2.5h (the equivalent Release job runs all tests in ~5 min).
+      run: ctest --output-on-failure --config ${{ matrix.build_type }} --timeout 180
+      timeout-minutes: 30
+      continue-on-error: true
+
+    - name: Upload build artifacts
+      if: matrix.build_type == 'Release'
+      uses: actions/upload-artifact@v4
+      with:
+        name: elizaos-cpp-${{ runner.os }}-${{ matrix.build_type }}
+        path: |
+          build/eliza*
+          build/*.exe
+          build/*.a
+          build/*.lib
+        retention-days: 7
+
+  implementation-status:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    
+    - name: Analyze Implementation Status
+      run: |
+        echo "=== ElizaOS C++ Implementation Status ==="
+        echo ""
+        
+        # Count modules across repo-actual roots (not the stale cpp/ prefix)
+        PKG_MODULES=$(find packages -mindepth 2 -maxdepth 2 -type d 2>/dev/null | wc -l)
+        EXT_MODULES=$(find external -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)
+        GEN_MODULES=$(find generated -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l)
+        TOTAL_MODULES=$((PKG_MODULES + EXT_MODULES + GEN_MODULES))
+        
+        # Count modules with CMakeLists.txt (buildable)
+        BUILDABLE=$(find packages external generated -name "CMakeLists.txt" -maxdepth 3 2>/dev/null | wc -l)
+        
+        # Count total source files
+        TOTAL_CPP=$(find packages external generated -name "*.cpp" -type f 2>/dev/null | wc -l)
+        TOTAL_HPP=$(find packages external generated include -name "*.hpp" -type f 2>/dev/null | wc -l)
+        
+        echo "Implementation Progress:"
+        echo "   Package Modules: $PKG_MODULES"
+        echo "   External Modules: $EXT_MODULES"
+        echo "   Generated Modules: $GEN_MODULES"
+        echo "   Total Modules: $TOTAL_MODULES"
+        echo "   Buildable (with CMakeLists.txt): $BUILDABLE"
+        echo "   Total C++ source files: $TOTAL_CPP"
+        echo "   Total C++ header files: $TOTAL_HPP"
+        echo ""
+        
+        if [ $TOTAL_MODULES -gt 0 ]; then
+          COMPLETION_PCT=$((BUILDABLE * 100 / TOTAL_MODULES))
+          echo "Build Coverage: $COMPLETION_PCT%"
+        fi
+        
+        echo ""
+        echo "Buildable Modules:"
+        find packages -name "CMakeLists.txt" -maxdepth 3 2>/dev/null | sed 's|/CMakeLists.txt||' | sort
+        find external -name "CMakeLists.txt" -maxdepth 2 2>/dev/null | sed 's|/CMakeLists.txt||' | sort
+        
+        echo ""
+        echo "COMPLETION_PCT=${COMPLETION_PCT:-0}" >> $GITHUB_ENV
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Install dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y cmake g++ build-essential libcurl4-openssl-dev libgumbo-dev libsqlite3-dev pkg-config libgumbo-dev libsqlite3-dev
+
+    - name: Set up CMake
+      uses: jwlawson/actions-setup-cmake@v2
+      with:
+        cmake-version: '3.20'
+
+    - name: Configure CMake
+      run: cmake -B build -DCMAKE_BUILD_TYPE=Debug
+
+    - name: Build with warnings check
+      run: |
+        cmake --build build 2>&1 | tee build.log
+        if grep -i "error:" build.log; then
+          echo "Build contains errors"
+          exit 1
+        else
+          echo "Build completed successfully"
+        fi

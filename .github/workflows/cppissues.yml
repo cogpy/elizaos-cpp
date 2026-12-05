@@ -1,0 +1,120 @@
+name: "Create Next Steps Implementation Issues"
+on:
+  workflow_dispatch:
+
+jobs:
+  create_issues:
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Generate implementation priority issues
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const priorityIssues = [
+              {
+                title: "Implement AgentBrowser - Web Automation Core",
+                body: [
+                  "## Implementation Goal",
+                  "",
+                  "Convert `cpp/agentbrowser` from placeholder to full web automation implementation.",
+                  "",
+                  "**Status**: PLACEHOLDER to FULL IMPLEMENTATION",
+                  "",
+                  "## Required Features",
+                  "",
+                  "### Core Web Automation",
+                  "- [ ] Headless browser control using Chrome/Chromium WebDriver",
+                  "- [ ] Page navigation with URL loading and navigation history",
+                  "- [ ] Element interaction (click, type, scroll, hover)",
+                  "- [ ] Content extraction (text, links, images, structured data)",
+                  "- [ ] JavaScript execution for dynamic content interaction",
+                  "- [ ] Screenshot capture for visual debugging and monitoring",
+                  "",
+                  "### Advanced Capabilities",
+                  "- [ ] Form handling (input fields, dropdowns, checkboxes, file uploads)",
+                  "- [ ] Cookie and session management for authenticated browsing",
+                  "- [ ] Request/response monitoring for network analysis",
+                  "- [ ] Multi-tab support for parallel browsing operations",
+                  "",
+                  "**Priority**: CRITICAL - Required for modern agent web automation capabilities"
+                ].join("\n")
+              },
+              {
+                title: "Implement Eliza Core - Conversation Engine",
+                body: [
+                  "## Implementation Goal",
+                  "",
+                  "Convert `cpp/eliza` from placeholder to full conversation engine implementation.",
+                  "",
+                  "**Status**: PLACEHOLDER to FULL IMPLEMENTATION",
+                  "",
+                  "## Required Features",
+                  "",
+                  "### Core Conversation Engine",
+                  "- [ ] Message processing with context awareness and history",
+                  "- [ ] Response generation using templates, patterns, and AI integration",
+                  "- [ ] Character personality integration with consistent behavior",
+                  "- [ ] Conversation state management for multi-turn dialogues",
+                  "- [ ] Emotion and sentiment tracking for nuanced responses",
+                  "",
+                  "**Priority**: CRITICAL - Core conversation capabilities for intelligent agents"
+                ].join("\n")
+              },
+              {
+                title: "Implement Characters System - Personality and Behavior",
+                body: [
+                  "## Implementation Goal",
+                  "",
+                  "Convert `cpp/characters` from placeholder to full character management system.",
+                  "",
+                  "**Status**: PLACEHOLDER to FULL IMPLEMENTATION",
+                  "",
+                  "## Required Features",
+                  "",
+                  "### Character Definition and Loading",
+                  "- [ ] JSON character file parsing with schema validation",
+                  "- [ ] Character trait management (personality, behavior, preferences)",
+                  "- [ ] Dynamic character loading from files and databases",
+                  "- [ ] Character inheritance for character templates and variations",
+                  "",
+                  "**Priority**: HIGH - Essential for personality-driven agent interactions"
+                ].join("\n")
+              },
+              {
+                title: "Implement Knowledge Management System",
+                body: [
+                  "## Implementation Goal",
+                  "",
+                  "Convert `cpp/knowledge` from placeholder to full knowledge management system.",
+                  "",
+                  "**Status**: PLACEHOLDER to FULL IMPLEMENTATION",
+                  "",
+                  "## Required Features",
+                  "",
+                  "### Knowledge Storage and Retrieval",
+                  "- [ ] Knowledge base management with structured data storage",
+                  "- [ ] Semantic search using embeddings and similarity matching",
+                  "- [ ] Fact verification and knowledge consistency checking",
+                  "- [ ] Knowledge categorization with topics and domains",
+                  "",
+                  "**Priority**: HIGH - Essential for intelligent, knowledge-based agent responses"
+                ].join("\n")
+              }
+            ];
+
+            for (const issue of priorityIssues) {
+              try {
+                const createdIssue = await github.rest.issues.create({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                  title: issue.title,
+                  body: issue.body,
+                  labels: ['enhancement', 'high-priority']
+                });
+                console.log(`Created issue: ${createdIssue.data.html_url}`);
+              } catch (error) {
+                console.log(`Failed to create issue "${issue.title}": ${error.message}`);
+              }
+            }

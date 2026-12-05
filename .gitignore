@@ -1,0 +1,109 @@
+# Archive directory (deprecated/obsolete content — tracked only via README/.gitignore)
+archive/*
+!archive/.gitignore
+!archive/README.md
+
+# C++ Build artifacts
+build/
+build_*/
+build2/
+cmake-build-*/
+_codeql_build_dir/
+*.o
+*.a
+*.so
+*.dll
+*.dylib
+*.exe
+# Compiled binaries (no extension, Linux/macOS)
+agentcomms_demo
+agentshell_demo
+shell_demo
+simple_agentcomms_demo
+simple_shell_test
+/test_agentcomms_*
+demo_status
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+Makefile
+compile_commands.json
+
+# Node.js / npm / TypeScript
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+dist/
+*.tsbuildinfo
+coverage/
+package-lock.json
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyc
+.Python
+pip-log.txt
+pip-delete-this-directory.txt
+
+# IDE files
+.vscode/
+.idea/
+*.sln
+*.vcxproj*
+*.swp
+*.swo
+*~
+
+# Temporary files
+./tmp/
+tmp/
+*.tmp
+*.temp
+
+# Log files
+*.log
+events.log
+build_output.log
+cmake_output.log
+
+# Implementation tracker generated files
+*_modules.txt
+progress_report*.md
+github_env*.txt
+updated_issue_body.md
+
+# Deprecated transpiler/merge output directories (removed from repo)
+excpp/
+excpp_old/
+excpp_old_backup/
+excpp1/
+cpp_merge/
+cpp_generated/
+cpp_hybrid/
+output_multi_full/
+build2/
+
+# TypeScript / JavaScript source files (C++ implementation only)
+*.ts
+*.tsx
+*.js
+*.mjs
+*.cjs
+tsconfig*.json
+jest.config.*
+
+# Python source files (C++ implementation only)
+*.py
+setup.py
+requirements*.txt
+
+# Allow CI/CD helper scripts in scripts/
+!scripts/*.py
+!scripts/**/*.py
+!scripts/**/*.sh
